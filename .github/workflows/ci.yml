@@ -1,0 +1,19 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gcc make
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: python -m pytest -q
+      - run: make -C json_parser san && printf '%s' '{"sanity":[1,2.5,true,null]}' | ./json_parser/json-c-san >/dev/null && echo asan-ok
+      - run: python benchmarks/bench.py
+      - run: docker build -t json-parser:test .

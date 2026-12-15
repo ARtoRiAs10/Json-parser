@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+json_parser/json-c
+json_parser/json-c-san
+*.exe
+.env

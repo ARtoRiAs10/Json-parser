@@ -2884,6 +2884,13 @@ static int json_lexer_tokenize_number(json_lexer *lexer, json_token *token) {
         json_lexer_read(lexer);
     }
 
+    /* LOCAL FIX (Json-parser repo): JSON forbids leading zeros ("01") and the
+       exponent part (e/E[+-]digits) was previously unhandled -> ILLEGAL. */
+    if (lexer->ch == '0' && lexer->read_pos < lexer->buffer_len && isdigit(lexer->buffer[lexer->read_pos])) {
+        DS_LOG_ERROR("Failed to parse number: leading zeros are not valid JSON");
+        return_defer(1);
+    }
+
     while (isdigit(lexer->ch) || (lexer->ch == '.' && found_dot == 0)) {
         if (lexer->ch == '.') {
             found_dot = 1;
@@ -2891,6 +2898,23 @@ static int json_lexer_tokenize_number(json_lexer *lexer, json_token *token) {
 
         slice.len += 1;
         json_lexer_read(lexer);
+    }
+
+    if (lexer->ch == 'e' || lexer->ch == 'E') {
+        slice.len += 1;
+        json_lexer_read(lexer);
+        if (lexer->ch == '+' || lexer->ch == '-') {
+            slice.len += 1;
+            json_lexer_read(lexer);
+        }
+        if (!isdigit(lexer->ch)) {
+            DS_LOG_ERROR("Failed to parse number: exponent requires at least one digit");
+            return_defer(1);
+        }
+        while (isdigit(lexer->ch)) {
+            slice.len += 1;
+            json_lexer_read(lexer);
+        }
     }
 
     *token = (json_token){.kind = JSON_TOKEN_NUMBER, .value = slice, .pos = position };
@@ -3134,6 +3158,12 @@ static int json_parser_parse_map(json_parser *parser, json_object *object) {
             DS_LOG_ERROR("Failed to get the next token");
             return_defer(1);
         }
+
+        /* LOCAL FIX: '{"a":1,}' — a comma must be followed by another pair. */
+        if (token.kind == JSON_TOKEN_RSQRLY) {
+            DS_LOG_ERROR("Trailing comma in object is not valid JSON");
+            return_defer(1);
+        }
     }
 
 defer:
@@ -3153,6 +3183,11 @@ static int json_parser_parse_array(json_parser *parser, json_object *object) {
     }
 
     if (token.kind == JSON_TOKEN_RBRACE) {
+        /* LOCAL FIX: consume the ']' — peek() restored lexer state, so without
+           this the caller sees a stray ']' ("Expected end of file but found ]"). */
+        if (json_lexer_next(&parser->lexer, &token) != 0) {
+            return_defer(1);
+        }
         return_defer(0);
     }
 

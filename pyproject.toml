@@ -1,0 +1,11 @@
+[project]
+name = "json-parser-practice"
+version = "1.0.0"
+description = "C JSON parser CLI (vendored ds.h) with a Python test/benchmark harness"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.ruff]
+line-length = 120
+[tool.pytest.ini_options]
+testpaths = ["tests"]
